@@ -220,36 +220,50 @@ with tab1:
         st.info(f"{sel_date} 데이터가 없습니다.")
     else:
         merged["상태"] = merged["ROAS"].apply(roas_status)
-        n_red = (merged["상태"] == "🔴").sum()
-        n_yel = (merged["상태"] == "🟡").sum()
-        n_grn = (merged["상태"] == "🟢").sum()
 
-        b1, b2, b3, b4 = st.columns(4)
-        if n_red:
-            b1.error(f"🔴 개선 필요 {n_red}건")
+        # ── 채널별 ROAS 카드 ──────────────────────────────────────────────
+        metric_cols = st.columns(len(merged))
+        for i, (_, row) in enumerate(merged.iterrows()):
+            with metric_cols[i]:
+                delta_val   = f"{row['ROAS_dod']:+.1f}%" if prev_date and pd.notna(row["ROAS_dod"]) else None
+                delta_color = "normal" if delta_val else "off"
+                st.metric(
+                    label=f"{row['상태']}  {row['채널']}",
+                    value=f"ROAS {row['ROAS']:.2f}",
+                    delta=delta_val,
+                    delta_color=delta_color,
+                )
+                st.caption(f"비용 ₩{row['비용']:,.0f}  ·  CTR {row['CTR']:.2f}%")
+
+        if prev_date:
+            st.caption(f"전일 대비: {prev_date} → {sel_date}")
         else:
-            b1.success("🔴 개선 필요 없음")
-        if n_yel:
-            b2.warning(f"🟡 관찰 {n_yel}건")
-        else:
-            b2.success("🟡 관찰 없음")
-        b3.success(f"🟢 양호 {n_grn}건")
-        b4.caption(f"비교: {prev_date} → {sel_date}" if prev_date else f"전일 데이터 없음 ({sel_date})")
+            st.caption(f"{sel_date} 단독 — 비교할 전일 데이터 없음")
 
         st.divider()
 
-        display = pd.DataFrame({
-            "채널":       merged["채널"],
-            "비용":       merged["비용"].apply(lambda x: f"₩{x:,.0f}"),
-            "비용 전일比": merged["비용_dod"].apply(fmt_dod),
-            "ROAS":       merged["ROAS"].apply(lambda x: f"{x:.2f}" if pd.notna(x) else "—"),
-            "ROAS 전일比": merged["ROAS_dod"].apply(fmt_dod),
-            "CTR%":       merged["CTR"].apply(lambda x: f"{x:.2f}%" if pd.notna(x) else "—"),
-            "CPC":        merged["CPC"].apply(lambda x: f"₩{x:,.0f}" if pd.notna(x) else "—"),
-            "상태":       merged["상태"],
-        })
+        # ── 채널 비교 테이블 (전일比는 데이터 있을 때만) ─────────────────
+        disp: dict = {
+            "채널": merged["채널"],
+            "비용": merged["비용"].apply(lambda x: f"₩{x:,.0f}"),
+            "ROAS": merged["ROAS"].apply(lambda x: f"{x:.2f}" if pd.notna(x) else "—"),
+            "CTR%": merged["CTR"].apply(lambda x: f"{x:.2f}%" if pd.notna(x) else "—"),
+            "CPC":  merged["CPC"].apply(lambda x: f"₩{x:,.0f}" if pd.notna(x) else "—"),
+            "상태": merged["상태"],
+        }
+        if prev_date:
+            disp["비용 전일比"] = merged["비용_dod"].apply(fmt_dod)
+            disp["ROAS 전일比"] = merged["ROAS_dod"].apply(fmt_dod)
+            col_order = ["채널", "비용", "비용 전일比", "ROAS", "ROAS 전일比", "CTR%", "CPC", "상태"]
+        else:
+            col_order = ["채널", "비용", "ROAS", "CTR%", "CPC", "상태"]
+
+        display = pd.DataFrame(disp)[col_order]
         st.dataframe(display, hide_index=True, use_container_width=True)
-        st.caption("🟢 ROAS ≥ 4.0  |  🟡 2.0 ~ 4.0  |  🔴 < 2.0  |  ⚠️ 전일比 ±30% 초과")
+        legend = "🟢 ROAS ≥ 4.0  |  🟡 2.0 ~ 4.0  |  🔴 < 2.0"
+        if prev_date:
+            legend += "  |  ⚠️ 전일比 ±30% 초과"
+        st.caption(legend)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
